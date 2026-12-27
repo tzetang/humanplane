@@ -28,6 +28,7 @@ import {
 } from './stores/settings-store';
 import { useToastStore } from './stores/toast-store';
 import { type SyncController, SyncControllerContext } from './sync/sync-controller';
+import type { TududiHost } from './tududi/tududi-host';
 import { getBackgroundFilterStyle } from './utils/background-filter';
 import {
   getPreloadedCurrentUrl,
@@ -53,9 +54,11 @@ interface AppProps {
   syncController?: SyncController | null;
   /** Feeds the goals widget's Notion list; the host's settings section uses the same one. */
   notionHost?: NotionHost;
+  /** Feeds the goals widget's Tududi list; the host's settings section uses the same one. */
+  tududiHost?: TududiHost;
 }
 
-function App({ extraSections, syncController, notionHost }: AppProps = {}) {
+function App({ extraSections, syncController, notionHost, tududiHost }: AppProps = {}) {
   const [currentPage, setCurrentPage] = useState<Page>('home');
   const { toasts, removeToast } = useToastStore();
   const { settings } = useSettingsStore();
@@ -299,7 +302,11 @@ function App({ extraSections, syncController, notionHost }: AppProps = {}) {
               {currentPage === 'goals' && <GoalsPage />}
               {currentPage === 'concepts' && <ConceptsPage />}
               {currentPage === 'home' && (
-                <NewTabPage extraSections={effectiveExtraSections} notionHost={notionHost} />
+                <NewTabPage
+                  extraSections={effectiveExtraSections}
+                  notionHost={notionHost}
+                  tududiHost={tududiHost}
+                />
               )}
             </main>
 

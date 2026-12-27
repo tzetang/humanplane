@@ -188,8 +188,8 @@ export type LayoutDensity = 'compact' | 'comfortable' | 'spacious';
 export type SettingsLogLevel = 'none' | 'error' | 'warn' | 'info' | 'debug';
 export type GoalViewMode = 'full' | 'compact' | 'focus';
 
-/** Which list Today's Focus shows: the user's own goals or the connected Notion table. */
-export type GoalsSource = 'cuewise' | 'notion';
+/** Which list Today's Focus shows: the user's own goals, a Notion table or a Tududi server. */
+export type GoalsSource = 'cuewise' | 'notion' | 'tududi';
 
 // Where the calendar sits relative to goals when it's shown on the new tab.
 export type NewTabCalendarPosition = 'above' | 'below';
@@ -610,6 +610,8 @@ export const STORAGE_KEYS = {
   CALENDAR: 'calendar', // Google Calendar connection + cached events
   POSTURE_STATS: 'postureStats', // Daily posture rollups (macOS tracking)
   WEATHER: 'weather', // Chosen location + last forecast reading (device-local)
+  TUDUDI_CONFIG: 'tududiConfig', // Tududi address and API key (always local, never synced)
+  TUDUDI_CACHE: 'tududiCache', // Last Tududi tasks read, shown before a refresh (always local)
   HABIT_HISTORY: 'habitHistory', // Per-day habit counts (always local; syncs with cloud sync only)
 } as const;
 

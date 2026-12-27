@@ -116,4 +116,25 @@ describe('the built manifest', () => {
     expect(built.optional_host_permissions ?? []).not.toContain('https://gmail.googleapis.com/*');
     expect(connectSrc(built)).not.toContain('https://gmail.googleapis.com');
   });
+
+  it.each(['chrome', 'firefox'] as const)(
+    'can ask %s for any self-hosted server',
+    async (browser) => {
+      const built = await buildManifest(browser);
+
+      expect(built.optional_host_permissions).toEqual(
+        expect.arrayContaining(['https://*/*', 'http://*/*'])
+      );
+      expect(built.host_permissions).not.toContain('https://*/*');
+      expect(connectSrc(built)).toEqual(expect.arrayContaining(['https:', 'http:']));
+    }
+  );
+
+  it('keeps scripts to the extension itself', async () => {
+    const built = await buildManifest('chrome');
+
+    expect(built.content_security_policy?.extension_pages).toContain(
+      "script-src 'self' 'wasm-unsafe-eval';"
+    );
+  });
 });

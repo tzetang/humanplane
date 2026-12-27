@@ -21,6 +21,7 @@ export {
 } from './components/settings/SettingControls';
 export type { SettingsSection } from './components/settings/SettingsSections';
 export type { SettingsSectionProps } from './components/settings/settings-types';
+export { createTududiSettingsSection } from './components/settings/TududiSettingsSection';
 export {
   GMAIL_METADATA_SCOPE,
   type GmailAuth,
@@ -77,6 +78,7 @@ export {
   SyncControllerContext,
   useSyncController,
 } from './sync/sync-controller';
+export type { TududiHost } from './tududi/tududi-host';
 export { isGmailInboxEnabled, isNotionEnabled } from './utils/feature-flags';
 export { computeCodeChallenge, generateCodeVerifier } from './utils/pkce';
 export type { SessionType } from './utils/pomodoro-styles';

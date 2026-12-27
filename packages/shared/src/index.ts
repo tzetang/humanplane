@@ -56,6 +56,8 @@ export * from './sync-scope';
 export * from './tags';
 // Export clock and duration formatting
 export * from './time-format';
+// Export Tududi connection types, validation and address handling
+export * from './tududi';
 export * from './types';
 // Export weather helpers (WMO mapping, hour sampling, unit resolution)
 export * from './weather-utils';

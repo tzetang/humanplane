@@ -85,6 +85,7 @@ export {
   migrateStorageData,
   type StorageUsageInfo,
 } from './storage-usage';
+export { getTududiCache, getTududiConfig, setTududiCache, setTududiConfig } from './tududi';
 export {
   getCurrentVideoForPlaylist,
   getCustomYoutubePlaylists,

@@ -1,15 +1,15 @@
 import { type GoalViewMode, logger, type NotionItem } from '@cuewise/shared';
 import { cn } from '@cuewise/ui';
-import { CheckCircle2 } from 'lucide-react';
 import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useOnReconnect } from '../hooks/useOnReconnect';
 import { useStaleRefresh } from '../hooks/useStaleRefresh';
+import { useTicking } from '../hooks/useTicking';
 import type { NotionHost } from '../notion/notion-host';
 import { type NotionListBlock, useNotionItemsStore } from '../stores/notion-items-store';
 import { type NotionView, useNotionStore } from '../stores/notion-store';
-import { prefersReducedMotion } from '../utils/prefers-reduced-motion';
-import { AnimatedCheckbox, CHECKBOX_TICK_MS } from './AnimatedCheckbox';
+import { AnimatedCheckbox } from './AnimatedCheckbox';
+import { ON_IMAGE_SHADOW, OnImageTask } from './OnImageTask';
 
 const NOTION_STALE_MS = 5 * 60_000;
 // Open rows shown before a "+N more" line; a single extra row is shown rather than folded.
@@ -90,102 +90,10 @@ function NotionRow({
   );
 }
 
-const ON_IMAGE_SHADOW = 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]';
-
-/** Focus mode's one task at a time: the first open row, which the next takes over once ticked. */
-function NotionFocusTask({
-  next,
-  openCount,
-  tableName,
-  saving,
-  onToggle,
-}: {
-  next: NotionItem | undefined;
-  openCount: number;
-  tableName: string | null;
-  saving: boolean;
-  onToggle: () => void;
-}) {
-  if (next === undefined) {
-    return (
-      <div className="flex flex-col items-center gap-2 py-8">
-        <CheckCircle2 className={cn('w-12 h-12 text-white', ON_IMAGE_SHADOW)} />
-        <p className={cn('text-lg font-medium text-white', ON_IMAGE_SHADOW)}>
-          Nothing left to do in this table.
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-col items-center gap-1">
-      <p
-        className={cn(
-          'text-xs font-medium uppercase tracking-wider text-white/80',
-          ON_IMAGE_SHADOW
-        )}
-      >
-        {tableName === null ? 'Next in Notion' : `Next in Notion · ${tableName}`}
-      </p>
-      <button
-        type="button"
-        onClick={onToggle}
-        disabled={saving || next.done}
-        aria-label={`Mark as complete: ${next.text}`}
-        className="flex items-center gap-4 px-4 py-3 rounded-xl transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30 disabled:cursor-wait"
-      >
-        <AnimatedCheckbox checked={next.done} size="xl" tone="onImage" />
-        <span
-          className="text-3xl md:text-4xl text-left font-semibold text-white"
-          style={{ textShadow: '0 2px 8px rgba(0,0,0,0.7), 0 4px 16px rgba(0,0,0,0.4)' }}
-        >
-          {next.text}
-        </span>
-      </button>
-      <p className={cn('text-sm text-white/70', ON_IMAGE_SHADOW)}>{openCount} open in this table</p>
-    </div>
-  );
-}
-
 interface NotionGoalsListProps {
   host: NotionHost;
   variant: GoalViewMode;
   onOpenIntegrations: () => void;
-}
-
-/** Keeps a just-ticked row among the open ones until its checkbox has finished ticking. */
-function useTicking() {
-  const [ids, setIds] = useState<ReadonlySet<string>>(new Set());
-  const timers = useRef(new Map<string, number>());
-
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      for (const timer of pending.values()) {
-        window.clearTimeout(timer);
-      }
-    };
-  }, []);
-
-  const hold = (id: string) => {
-    if (prefersReducedMotion()) {
-      return;
-    }
-    window.clearTimeout(timers.current.get(id));
-    setIds((current) => new Set(current).add(id));
-    timers.current.set(
-      id,
-      window.setTimeout(() => {
-        timers.current.delete(id);
-        setIds((current) => {
-          const next = new Set(current);
-          next.delete(id);
-          return next;
-        });
-      }, CHECKBOX_TICK_MS)
-    );
-  };
-
-  return { has: (id: string) => ids.has(id), hold };
 }
 
 export const NotionGoalsList: React.FC<NotionGoalsListProps> = ({
@@ -289,10 +197,15 @@ export const NotionGoalsList: React.FC<NotionGoalsListProps> = ({
   if (onImage) {
     const next = open[0];
     return (
-      <NotionFocusTask
+      <OnImageTask
         next={next}
-        openCount={open.length}
-        tableName={view.status === 'connected' ? view.tableName : null}
+        eyebrow={
+          view.status === 'connected' && view.tableName !== null
+            ? `Next in Notion · ${view.tableName}`
+            : 'Next in Notion'
+        }
+        emptyText="Nothing left to do in this table."
+        footer={`${open.length} open in this table`}
         saving={next !== undefined && saving.has(next.pageId)}
         onToggle={next === undefined ? () => undefined : toggle(next)}
       />

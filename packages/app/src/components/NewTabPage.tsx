@@ -23,6 +23,7 @@ import { usePomodoroStore } from '../stores/pomodoro-store';
 import { useQuoteStore } from '../stores/quote-store';
 import { useSettingsStore } from '../stores/settings-store';
 import { useSyncController } from '../sync/sync-controller';
+import type { TududiHost } from '../tududi/tududi-host';
 import { preloadImages } from '../utils/image-preload-cache';
 import { ActivePomodoroWidget } from './ActivePomodoroWidget';
 import { Clock } from './Clock';
@@ -48,6 +49,7 @@ import {
   searchSections,
 } from './settings/SettingsSections';
 import { CLOUD_SYNC_SECTION_ID } from './settings/SyncSettingsSection';
+import { TUDUDI_SECTION_ID } from './settings/TududiSettingsSection';
 import { WeatherWidget } from './WeatherWidget';
 import { WelcomeModal } from './WelcomeModal';
 import { WorldClockWidget } from './WorldClockWidget';
@@ -62,9 +64,14 @@ interface NewTabPageProps {
   /** Platform-specific settings sections injected by the host (macOS Posture). */
   extraSections?: SettingsSection[];
   notionHost?: NotionHost;
+  tududiHost?: TududiHost;
 }
 
-export const NewTabPage: React.FC<NewTabPageProps> = ({ extraSections, notionHost }) => {
+export const NewTabPage: React.FC<NewTabPageProps> = ({
+  extraSections,
+  notionHost,
+  tududiHost,
+}) => {
   const initializeQuotes = useQuoteStore((state) => state.initialize);
   const refreshQuote = useQuoteStore((state) => state.refreshQuote);
   const initializeSettings = useSettingsStore((state) => state.initialize);
@@ -454,7 +461,12 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({ extraSections, notionHos
           )}
 
           <div className="max-w-4xl mx-auto">
-            <GoalsSection notionHost={notionHost} onOpenIntegrations={handleOpenIntegrations} />
+            <GoalsSection
+              notionHost={notionHost}
+              onOpenIntegrations={handleOpenIntegrations}
+              tududiHost={tududiHost}
+              onOpenTududiSettings={() => setSettingsOpening({ section: TUDUDI_SECTION_ID })}
+            />
           </div>
 
           {conceptNudge.isVisible && (

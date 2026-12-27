@@ -70,7 +70,9 @@ export default defineManifest(async (env) => {
   // these hosts only on calendar-provisioned builds — CSP is fixed per build, not
   // per user, but it isn't itself a user-facing grant.
   const optionalPermissions: string[] = [];
-  const optionalHostPermissions: string[] = [];
+  // A self-hosted Tududi can live anywhere, so any host may be asked for; Settings requests only
+  // the one address the user saves (see chrome-tududi-host.ts).
+  const optionalHostPermissions: string[] = ['https://*/*', 'http://*/*'];
   const identityNeeded = calendarEnabled || googleSyncEnabled || notionEnabled || gmailEnabled;
   if (identityNeeded) {
     optionalPermissions.push('identity');
@@ -82,14 +84,15 @@ export default defineManifest(async (env) => {
     optionalHostPermissions.push('https://gmail.googleapis.com/*');
   }
 
-  // connect-src: scope fetch/XHR to the hosts we call (YouTube oEmbed, Cuewise
-  // API/proxy, Unsplash) instead of a wildcard. Calendar (googleapis/oauth2) and
-  // the dev HMR socket are added conditionally.
+  // connect-src: any web host, because CSP is fixed per build and a self-hosted Tududi address is
+  // only known at runtime. The named hosts stay listed as a record of what the app itself calls.
   const connectSrc = [
     "'self'",
     'https://images.unsplash.com',
     'https://*.cuewise.app',
     'https://www.youtube.com',
+    'https:',
+    'http:',
   ];
   if (calendarEnabled) {
     connectSrc.push('https://www.googleapis.com', 'https://oauth2.googleapis.com');
@@ -127,14 +130,8 @@ export default defineManifest(async (env) => {
     },
     permissions,
     host_permissions: hostPermissions,
-    ...(identityNeeded
-      ? {
-          optional_permissions: optionalPermissions,
-          ...(optionalHostPermissions.length > 0
-            ? { optional_host_permissions: optionalHostPermissions }
-            : {}),
-        }
-      : {}),
+    optional_host_permissions: optionalHostPermissions,
+    ...(identityNeeded ? { optional_permissions: optionalPermissions } : {}),
     ...(calendarEnabled
       ? {
           oauth2: {

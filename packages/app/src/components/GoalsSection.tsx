@@ -1,10 +1,12 @@
 import {
+  DEFAULT_TUDUDI_SCOPE,
   type Goal,
   type GoalsSource,
   type GoalViewMode,
   getRecentIncompleteTasks,
   getUpcomingTasks,
   logger,
+  tasksInScope,
 } from '@cuewise/shared';
 import { getStorageUsage, type StorageUsageInfo } from '@cuewise/storage';
 import { cn, Popover, PopoverContent, PopoverTrigger } from '@cuewise/ui';
@@ -34,6 +36,8 @@ import { useCalendarStore } from '../stores/calendar-store';
 import { useGoalStore } from '../stores/goal-store';
 import { useNotionStore } from '../stores/notion-store';
 import { useSettingsStore } from '../stores/settings-store';
+import { useTududiStore } from '../stores/tududi-store';
+import type { TududiHost } from '../tududi/tududi-host';
 import { resolveNewTabCalendar } from '../utils/calendar-visibility';
 import { isCalendarFeatureEnabled } from '../utils/google-calendar';
 import { CalendarStrip } from './CalendarStrip';
@@ -45,6 +49,8 @@ import { GoalsSourcePicker, goalsSourceIcon } from './GoalsSourcePicker';
 import { NotionGoalsList } from './NotionGoalsList';
 import { StorageIndicator } from './StorageIndicator';
 import { SwitchTrack } from './settings/SettingControls';
+import { TududiGoalsList } from './TududiGoalsList';
+import { TududiStatus } from './TududiStatus';
 
 const ON_IMAGE_TRIGGER = 'bg-white/10 hover:bg-white/20 text-secondary/80 border-white/10';
 
@@ -102,11 +108,16 @@ interface GoalsSectionProps {
   /** Present where Notion is offered; the widget then lists the connected table on request. */
   notionHost?: NotionHost;
   onOpenIntegrations?: () => void;
+  /** Present where the platform can reach a self-hosted Tududi server. */
+  tududiHost?: TududiHost;
+  onOpenTududiSettings?: () => void;
 }
 
 export const GoalsSection: React.FC<GoalsSectionProps> = ({
   notionHost,
   onOpenIntegrations = () => undefined,
+  tududiHost,
+  onOpenTududiSettings = () => undefined,
 }) => {
   // State values - use useShallow to prevent re-renders when unrelated state changes
   const { isLoading, error, todayTasks, goals } = useGoalStore(
@@ -128,6 +139,17 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
   const [addRequest, setAddRequest] = useState(0);
   const signedIn = useSyncSignedIn();
   const notionView = useNotionStore((state) => state.view);
+  const tududi = useTududiStore(
+    useShallow((state) => ({
+      ready: state.ready,
+      enabled: state.config?.enabled === true,
+      neverLoaded: state.fetchedAt === null,
+      failed: state.sync.status === 'failed',
+      openCount: tasksInScope(state.tasks, state.config?.todayScope ?? DEFAULT_TUDUDI_SCOPE).filter(
+        (task) => !task.done
+      ).length,
+    }))
+  );
 
   const completedCount = todayTasks.filter((t) => t.completed).length;
   const totalCount = todayTasks.length;
@@ -146,21 +168,37 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
 
   const viewMode = settings.goalViewMode;
   // A chosen Notion source keeps the picker even once the table goes away, so the card can say why.
-  const showSourcePicker =
+  const notionOffered =
     notionHost !== undefined &&
     signedIn &&
     (notionView.status === 'connected' || settings.goalsSource === 'notion');
-  const notionListHost =
-    showSourcePicker && settings.goalsSource === 'notion' ? notionHost : undefined;
+  const tududiOffered = tududiHost !== undefined && tududi.enabled;
+  const offered: GoalsSource[] = [
+    'cuewise',
+    ...(notionOffered ? (['notion'] as const) : []),
+    ...(tududiOffered ? (['tududi'] as const) : []),
+  ];
+  const showSourcePicker = offered.length > 1;
+  const chosenSource = offered.includes(settings.goalsSource) ? settings.goalsSource : 'cuewise';
+  const notionListHost = chosenSource === 'notion' ? notionHost : undefined;
+  const tududiChosenHost = chosenSource === 'tududi' ? tududiHost : undefined;
+  // With no tasks cached and no server, own goals beat an empty card; the status line says why.
+  const tududiFellBack = tududiChosenHost !== undefined && tududi.neverLoaded && tududi.failed;
+  const tududiListHost = tududiFellBack ? undefined : tududiChosenHost;
+  const showsOwnGoals = notionListHost === undefined && tududiListHost === undefined;
   const notionTableName = notionView.status === 'connected' ? notionView.tableName : null;
-  const canAddGoal = notionListHost === undefined && !isLoading && !error;
+  const canAddGoal =
+    (showsOwnGoals && !isLoading && !error) ||
+    (tududiListHost !== undefined && !tududi.neverLoaded);
   // Matches GoalsList: with "show completed" off, finished tasks are hidden.
   const visibleCount = settings.showCompletedGoals ? totalCount : incompleteCount;
   // These views show an input anyway, so `n` reveals nothing there and no row flag is set.
+  const isListEmpty = (count: number) =>
+    tududiListHost === undefined ? count === 0 : tududi.openCount === 0;
   const addInputAlwaysShown =
     viewMode === 'full' ||
-    (viewMode === 'focus' && totalCount === 0) ||
-    (viewMode === 'compact' && visibleCount === 0);
+    (viewMode === 'focus' && isListEmpty(totalCount)) ||
+    (viewMode === 'compact' && isListEmpty(visibleCount));
   const openAddInput = () => {
     if (!addInputAlwaysShown) {
       setShowAddInput(true);
@@ -173,7 +211,7 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
   const closeAddInput = () => setShowAddInput(false);
   // An open add row belongs to the state it opened in: once view, source, emptiness or
   // availability changes (the list emptied or filled, an error came and went), it closes.
-  const source = notionListHost === undefined ? 'cuewise' : 'notion';
+  const source = showsOwnGoals ? 'cuewise' : chosenSource;
   const addInputScope = `${viewMode}:${source}:${addInputAlwaysShown}:${canAddGoal}`;
   const [openedInScope, setOpenedInScope] = useState(addInputScope);
   if (openedInScope !== addInputScope) {
@@ -208,6 +246,15 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
         .catch((error: unknown) => logger.error('Could not load the Notion connection', error));
     }
   }, [notionHost, signedIn]);
+
+  useEffect(() => {
+    if (tududiHost !== undefined) {
+      useTududiStore
+        .getState()
+        .initialize(tududiHost)
+        .catch((error: unknown) => logger.error('Could not load the Tududi tasks', error));
+    }
+  }, [tududiHost]);
 
   // Only touch calendar state when the calendar block is actually shown.
   useEffect(() => {
@@ -244,7 +291,9 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
     updateSettings({ goalsSource });
   };
 
-  if (isLoading) {
+  const tududiPending =
+    tududiHost !== undefined && settings.goalsSource === 'tududi' && !tududi.ready;
+  if (tududiPending || (isLoading && tududiListHost === undefined)) {
     return (
       <div className="w-full max-w-[400px] mx-auto">
         <div className="bg-surface/80 backdrop-blur-sm rounded-2xl shadow-lg p-6 border border-border">
@@ -256,7 +305,7 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
     );
   }
 
-  if (error) {
+  if (error && tududiListHost === undefined) {
     return (
       <div className="w-full max-w-[400px] mx-auto">
         <div className="bg-surface/80 backdrop-blur-sm rounded-2xl shadow-lg p-6 border border-border">
@@ -267,10 +316,12 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
   }
 
   // Encouragement line under the title, mirroring the goals-widget design
-  const subtitle =
-    notionListHost === undefined
-      ? getSubtitle(totalCount, incompleteCount)
-      : `From Notion${notionTableName === null ? '' : ` · ${notionTableName}`}`;
+  let subtitle = getSubtitle(totalCount, incompleteCount);
+  if (notionListHost !== undefined) {
+    subtitle = `From Notion${notionTableName === null ? '' : ` · ${notionTableName}`}`;
+  } else if (tududiListHost !== undefined) {
+    subtitle = tududi.openCount === 0 ? 'From Tududi' : `From Tududi · ${tududi.openCount} to go`;
+  }
 
   // Consolidated view-options menu (⚙) — view mode + show-completed / incomplete
   // / upcoming toggles (or the focus-on picker in focus mode). Used in all modes.
@@ -357,7 +408,7 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
 
         {viewMode === 'focus' ? (
           todayTasks.length > 1 &&
-          notionListHost === undefined && (
+          showsOwnGoals && (
             <>
               <div className="border-t border-border my-2" />
               <div className="text-xs font-medium text-tertiary px-2 py-1">
@@ -375,7 +426,7 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
               </div>
             </>
           )
-        ) : (
+        ) : tududiListHost !== undefined ? null : (
           <>
             <div className="border-t border-border my-2" />
             <button
@@ -418,7 +469,7 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
   const minHeight = viewMode === 'compact' ? '' : 'min-h-[120px]';
 
   const fullMark =
-    totalCount > 0 && notionListHost === undefined ? (
+    totalCount > 0 && showsOwnGoals ? (
       <GoalProgressRing completed={completedCount} total={totalCount} size={40} />
     ) : (
       <span
@@ -436,24 +487,48 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
       return mark;
     }
     return (
-      <GoalsSourcePicker source={settings.goalsSource} onChange={handleSourceChange} small={small}>
+      <GoalsSourcePicker
+        source={chosenSource}
+        offered={offered}
+        onChange={handleSourceChange}
+        small={small}
+      >
         {mark}
       </GoalsSourcePicker>
     );
   };
 
+  const tududiList = tududiListHost !== undefined && (
+    <TududiGoalsList
+      host={tududiListHost}
+      variant={viewMode}
+      addRequest={addRequest}
+      showAddInput={showAddInput || addInputAlwaysShown}
+      onCloseAddInput={closeAddInput}
+      onOpenSettings={onOpenTududiSettings}
+    />
+  );
+  const tududiFallbackStatus = tududiFellBack && (
+    <TududiStatus onOpenSettings={onOpenTududiSettings} onImage={viewMode === 'focus'} fellBack />
+  );
+
   // Goals block: focus renders centered without the card; full/compact use the card.
   const goalsContent =
     viewMode === 'focus' ? (
       <div className="group flex items-center justify-center gap-3 w-full max-w-4xl mx-auto">
-        {notionListHost === undefined ? (
-          <GoalFocusView
-            showAddInput={showAddInput}
-            onOpenAddInput={() => setShowAddInput(true)}
-            onCloseAddInput={closeAddInput}
-            focusRequest={addRequest}
-          />
-        ) : (
+        {showsOwnGoals && (
+          <div className="flex flex-col items-center gap-2">
+            <GoalFocusView
+              showAddInput={showAddInput}
+              onOpenAddInput={() => setShowAddInput(true)}
+              onCloseAddInput={closeAddInput}
+              focusRequest={addRequest}
+            />
+            {tududiFallbackStatus}
+          </div>
+        )}
+        {tududiList}
+        {notionListHost !== undefined && (
           <NotionGoalsList
             host={notionListHost}
             variant="focus"
@@ -464,7 +539,8 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
         <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
           {showSourcePicker && (
             <GoalsSourcePicker
-              source={settings.goalsSource}
+              source={chosenSource}
+              offered={offered}
               onChange={handleSourceChange}
               triggerClassName={ON_IMAGE_TRIGGER}
             />
@@ -495,12 +571,7 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
                 <SourceIcon className={cn('w-4 h-4 flex-shrink-0', sourceIconTone)} />,
                 true
               )}
-              <h2
-                className={cn(
-                  'text-base font-semibold text-primary',
-                  notionListHost === undefined && 'flex-1'
-                )}
-              >
+              <h2 className={cn('text-base font-semibold text-primary', showsOwnGoals && 'flex-1')}>
                 Today's Focus
               </h2>
               {notionListHost !== undefined && (
@@ -508,7 +579,10 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
                   · {notionTableName === null ? 'Notion' : `Notion · ${notionTableName}`}
                 </span>
               )}
-              {totalCount > 0 && notionListHost === undefined && (
+              {tududiListHost !== undefined && (
+                <span className="flex-1 min-w-0 truncate text-xs text-secondary">· Tududi</span>
+              )}
+              {totalCount > 0 && showsOwnGoals && (
                 <span className="text-xs text-secondary tabular-nums">
                   {completedCount}/{totalCount}
                 </span>
@@ -538,7 +612,9 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
             </div>
           )}
 
-          {viewMode === 'full' && notionListHost === undefined && (
+          {tududiList && <div className="flex-1">{tududiList}</div>}
+
+          {viewMode === 'full' && showsOwnGoals && (
             <>
               {storageUsage?.available === true &&
                 (storageUsage.isWarning || storageUsage.isCritical) && (
@@ -553,7 +629,7 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
             </>
           )}
 
-          {viewMode === 'compact' && notionListHost === undefined && (
+          {viewMode === 'compact' && showsOwnGoals && (
             <div className="flex-1">
               <GoalsList
                 viewMode="compact"
@@ -563,6 +639,7 @@ export const GoalsSection: React.FC<GoalsSectionProps> = ({
               />
             </div>
           )}
+          {tududiFallbackStatus}
         </div>
       </div>
     );

@@ -1,6 +1,6 @@
 import type { GoalsSource } from '@cuewise/shared';
 import { cn, Popover, PopoverContent, PopoverTrigger } from '@cuewise/ui';
-import { Check, ChevronDown, Target } from 'lucide-react';
+import { Check, ChevronDown, ListChecks, Target } from 'lucide-react';
 import type React from 'react';
 import { useId, useState } from 'react';
 import { NotionLogo } from './NotionLogo';
@@ -10,6 +10,7 @@ type SourceIcon = React.ComponentType<{ className?: string }>;
 const GOALS_SOURCES: { value: GoalsSource; label: string; icon: SourceIcon }[] = [
   { value: 'cuewise', label: 'My goals', icon: Target },
   { value: 'notion', label: 'Notion', icon: NotionLogo },
+  { value: 'tududi', label: 'Tududi', icon: ListChecks },
 ];
 
 export function goalsSourceIcon(source: GoalsSource): SourceIcon {
@@ -18,6 +19,8 @@ export function goalsSourceIcon(source: GoalsSource): SourceIcon {
 
 interface GoalsSourcePickerProps {
   source: GoalsSource;
+  /** The sources connected here, in menu order. */
+  offered: readonly GoalsSource[];
   onChange: (source: GoalsSource) => void;
   triggerClassName?: string;
   /** The header's own source mark, turned into the trigger with a chevron badge on its corner. */
@@ -29,6 +32,7 @@ interface GoalsSourcePickerProps {
 /** One trigger whatever the number of sources, so each integration adds a menu row. */
 export function GoalsSourcePicker({
   source,
+  offered,
   onChange,
   triggerClassName,
   children,
@@ -86,28 +90,30 @@ export function GoalsSourcePicker({
           Show tasks from
         </div>
         <div role="menu" aria-labelledby={labelId} className="space-y-0.5">
-          {GOALS_SOURCES.map(({ value, label, icon: Icon }) => (
-            <button
-              key={value}
-              type="button"
-              role="menuitemradio"
-              aria-checked={source === value}
-              onClick={() => {
-                onChange(value);
-                setOpen(false);
-              }}
-              className={cn(
-                'menu-row',
-                source === value
-                  ? 'bg-primary-50 text-primary-600'
-                  : 'text-primary hover:bg-surface-variant'
-              )}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{label}</span>
-              {source === value && <Check className="w-4 h-4 ml-auto" />}
-            </button>
-          ))}
+          {GOALS_SOURCES.filter(({ value }) => offered.includes(value)).map(
+            ({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={source === value}
+                onClick={() => {
+                  onChange(value);
+                  setOpen(false);
+                }}
+                className={cn(
+                  'menu-row',
+                  source === value
+                    ? 'bg-primary-50 text-primary-600'
+                    : 'text-primary hover:bg-surface-variant'
+                )}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{label}</span>
+                {source === value && <Check className="w-4 h-4 ml-auto" />}
+              </button>
+            )
+          )}
         </div>
       </PopoverContent>
     </Popover>

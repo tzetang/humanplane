@@ -3,6 +3,7 @@ import {
   App,
   createInboxSettingsSection,
   createNotionSettingsSection,
+  createTududiSettingsSection,
   isNotionEnabled,
   offerInboxWidget,
   PomodoroPipProvider,
@@ -29,6 +30,7 @@ import { createChromeNotionHost } from './notion/chrome-notion-host';
 import { configureChromePlatform } from './platform';
 import { BridgeSyncController } from './sync/bridge-sync-controller';
 import { ChromeRuntimeSyncSink } from './sync/chrome-runtime-sync-sink';
+import { createChromeTududiHost } from './tududi/chrome-tududi-host';
 
 // Initialize logger configuration based on environment
 initializeLogger();
@@ -64,6 +66,10 @@ if (syncApiBaseUrl && hasExtensionApis) {
     extraSections = [createNotionSettingsSection(notionHost)];
   }
 }
+const tududiHost = hasExtensionApis ? createChromeTududiHost() : undefined;
+if (tududiHost !== undefined) {
+  extraSections = [...(extraSections ?? []), createTududiSettingsSection(tududiHost)];
+}
 const inboxHosts: InboxSettingsHosts = hasExtensionApis ? extensionInboxHosts(syncApiBaseUrl) : {};
 if (inboxHosts.resend !== undefined || inboxHosts.gmail !== undefined) {
   extraSections = [...(extraSections ?? []), createInboxSettingsSection(inboxHosts)];
@@ -86,7 +92,12 @@ if (!rootElement) {
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <PomodoroPipProvider>
-      <App syncController={syncController} extraSections={extraSections} notionHost={notionHost} />
+      <App
+        syncController={syncController}
+        extraSections={extraSections}
+        notionHost={notionHost}
+        tududiHost={tududiHost}
+      />
     </PomodoroPipProvider>
   </React.StrictMode>
 );
